@@ -148,11 +148,13 @@ impl VlanConnectionFormatted {
 
             let interface_name = format!("{network_name:.3}{connection_number}v{vlan_id}");
 
-            formated_vlan_connections.push(VlanConnectionFormatted {
-                interface_name,
-                vlan_id,
-                device_name: device_name.clone(),
-            });
+            if nm_conn.tagged {
+                formated_vlan_connections.push(VlanConnectionFormatted {
+                    interface_name,
+                    vlan_id,
+                    device_name: device_name.clone(),
+                });
+            }
         }
 
         formated_vlan_connections
