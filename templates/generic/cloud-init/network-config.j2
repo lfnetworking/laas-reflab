@@ -9,6 +9,7 @@ network:
       dhcp4: true
   {% endfor %}
 
+{% if vlans %}
   vlans:
     {% for vlan in vlans %}
     {{ vlan["interface_name"] }}:
@@ -16,3 +17,4 @@ network:
       link: {{ vlan["device_name"] }}
       dhcp4: true
     {% endfor %}
+{% endif %}
