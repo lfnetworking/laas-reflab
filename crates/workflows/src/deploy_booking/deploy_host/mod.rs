@@ -175,6 +175,8 @@ impl DeployHost {
 
         self.set_power_on(context, host_name).await?;
 
+        self.boot_from_network(context, host_name).await?;
+
         self.install_os(preimage_waiter, imaging_waiter).await?;
 
         self.set_power_off(context, host_name).await?;
@@ -502,6 +504,7 @@ impl DeployHost {
                 host_id: self.host_id,
                 persistent: true,
                 boot_to: BootTo::Network,
+                ipmiboot_attempts: 6,
             })
             .join()?;
 
@@ -672,6 +675,7 @@ impl DeployHost {
                 host_id: self.host_id,
                 persistent: true,
                 boot_to: BootTo::Network,
+                ipmiboot_attempts: 6,
             })
             .join()?;
 
@@ -885,12 +889,37 @@ impl DeployHost {
                     Distro::Eve => BootTo::SpecificDisk,
                     _ => BootTo::Disk,
                 },
+                ipmiboot_attempts: 6,
             })
             .join()?;
 
         warn!("Powering host {} on", host_name);
         context.spawn(SetPower::on(self.host_id)).join()?;
         warn!("Successfully set host {} power on", host_name);
+
+        Ok(())
+    }
+
+    async fn boot_from_network(
+        &mut self,
+        context: &Context,
+        host_name: &str,
+    ) -> Result<(), TaskError> {
+        self.log(
+            "Booting From Network",
+            "host is being configured to boot the installer for the selected operating system",
+            StatusSentiment::InProgress,
+        )
+        .await;
+
+        context
+        .spawn(SetBoot {
+            host_id: self.host_id,
+            persistent: true,
+            boot_to: BootTo::Network,
+            ipmiboot_attempts: 20,
+        })
+        .join()?;
 
         Ok(())
     }
