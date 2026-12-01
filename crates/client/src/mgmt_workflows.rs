@@ -31,6 +31,7 @@ impl AsyncRunnable for BootToDev {
                 host_id: self.host,
                 persistent: true,
                 boot_to: self.bootdev,
+                ipmiboot_attempts: 6,
             })
             .join()?;
 

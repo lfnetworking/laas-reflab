@@ -18,6 +18,7 @@ use models::{
     dashboard::{AggregateConfiguration, BookingMetadata, NetworkAssignmentMap, Template},
     inventory::Lab,
 };
+use workflows::configure_networking::ConfigureAggregateNetworking;
 
 use std::io::Write;
 use std::str::FromStr;
@@ -48,6 +49,8 @@ pub enum AggregateActions {
     BootHost,
     #[strum(serialize = "Redeploy Host")]
     Redeploy,
+    #[strum(serialize = "ReApply Switch Configs For Aggregate")]
+    ReapplySwitchConfigs,
     #[strum(serialize = "Send Notification for Aggregate")]
     SendNotificationForAggregate,
     #[strum(serialize = "Mark Host Not Working")]
@@ -69,6 +72,7 @@ pub async fn overrides(session: &Server, tascii_rt: &'static Runtime) -> Result<
             handle_set_host_power_state(session, tascii_rt).await
         }
         AggregateActions::Redeploy => handle_redeploy(session, tascii_rt).await,
+        AggregateActions::ReapplySwitchConfigs => handle_reapply_switch_configs(session, tascii_rt).await,
         AggregateActions::AggregateLifecycleState => handle_aggregate_state_override(session).await,
         AggregateActions::ReallocateAggregate => handle_reallocate_aggregate(session).await,
         AggregateActions::ReleaseAggregate => handle_release_aggregate(session).await,
@@ -181,6 +185,38 @@ async fn handle_redeploy(
     transaction.commit().await?;
     Ok(())
 }
+
+async fn handle_reapply_switch_configs(
+    mut session: &Server,
+    tascii_rt: &'static Runtime,
+) -> Result<(), anyhow::Error> {
+    let mut client = new_client().await.expect("Expected to connect to db");
+    let mut transaction = client
+        .easy_transaction()
+        .await
+        .expect("Transaction creation error");
+
+    let allowed_lifecycle = LifeCycleState::Active;
+
+    let agg = select_aggregate(session, allowed_lifecycle, &mut transaction)
+        .await
+        .unwrap();
+
+        areyousure(session)?;
+
+    let task = ConfigureAggregateNetworking {
+        aggregate_id: agg,
+    };
+
+    let id = tascii_rt.enroll(task.into());
+    tascii_rt.set_target(id);
+
+    info!("Spawned ConfigureAggregateNetworking Task with id: {id}");
+
+    transaction.commit().await?;
+    Ok(())
+}
+
 
 async fn handle_aggregate_state_override(mut session: &Server) -> Result<(), anyhow::Error> {
     let mut client = new_client().await.expect("Expected to connect to db");

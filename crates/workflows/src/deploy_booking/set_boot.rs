@@ -60,6 +60,7 @@ pub struct SetBoot {
     pub host_id: FKey<Host>,
     pub persistent: bool,
     pub boot_to: BootTo,
+    pub ipmiboot_attempts: usize,
 }
 
 tascii::mark_task!(SetBoot);
@@ -96,8 +97,8 @@ impl AsyncRunnable for SetBoot {
         transaction.commit().await.unwrap();
 
         let result = match arch {
-            Arch::Aarch64 => set_ipmi_boot(&host_url, host, self.persistent, self.boot_to).await,
-            Arch::X86_64 => set_hpe_boot(&host_url, host, self.persistent, self.boot_to).await,
+            Arch::Aarch64 => set_ipmi_boot(&host_url, host, self.persistent, self.boot_to, self.ipmiboot_attempts).await,
+            Arch::X86_64 => set_hpe_boot(&host_url, host, self.persistent, self.boot_to, self.ipmiboot_attempts).await,
         };
 
         match result {
@@ -228,6 +229,7 @@ async fn set_hpe_boot(
     host: Host,
     persistent: bool,
     boot_to: BootTo,
+    ipmiboot_attempts: usize,
 ) -> Result<(), anyhow::Error> {
     let result = if persistent {
         ilo_persistent_boot(host_url, host.clone(), boot_to).await
@@ -239,7 +241,7 @@ async fn set_hpe_boot(
         Ok(_) => Ok(()),
         Err(_) => {
             tracing::warn!("Failed to set hpe boot for {host:?}. Trying ipmi instead.");
-            set_ipmi_boot(host_url, host, persistent, boot_to).await
+            set_ipmi_boot(host_url, host, persistent, boot_to, ipmiboot_attempts).await
         }
     }
 }
@@ -249,6 +251,7 @@ async fn set_ipmi_boot(
     host: Host,
     persistent: bool,
     boot_to: BootTo,
+    attempts: usize,
 ) -> Result<(), anyhow::Error> {
     tracing::info!(
         "Setting IPMI boot for {host:?} with persistent {persistent} and boot_to {boot_to}"
@@ -265,7 +268,7 @@ async fn set_ipmi_boot(
     }
 
     tracing::info!("note: going to set bootdev in ipmi multiple times so it really sticks");
-    for _i in 0..2 {
+    for _i in 0..attempts {
         let mut ipmi_cmd = Command::new("ipmitool");
 
         let mut ipmi_cmd = ipmi_cmd.args([
@@ -299,7 +302,7 @@ async fn set_ipmi_boot(
             .output()
             .expect("Failed to execute ipmitool command");
         let output2 = str::from_utf8(&ipmi_cmd.stdout).unwrap();
-        tokio::time::sleep(Duration::from_secs(10)).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
         tracing::info!("IPMI set bootdev returns output: {output2}");
     }
 

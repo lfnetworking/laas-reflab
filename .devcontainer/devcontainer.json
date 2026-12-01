@@ -1,0 +1,15 @@
+{
+    "name": "Rust",
+    "image": "mcr.microsoft.com/devcontainers/rust:2-1-trixie",
+
+    "mounts": [
+        {
+            "source": "${localWorkspaceFolder}/../.git",
+            "target": "${containerWorkspaceFolder}/../.git",
+            "type": "bind"
+        }
+    ],
+
+    "postCreateCommand": "sudo apt-get update && sudo apt-get install -y clang mold lld",
+
+}
