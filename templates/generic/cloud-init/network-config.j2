@@ -9,9 +9,10 @@ network:
       dhcp4: true
   {% endfor %}
 
-{% if vlans %}
+{% set valid_vlans = vlans | filter(attribute="interface_name") %}
+{% if valid_vlans | length > 0 %}
   vlans:
-    {% for vlan in vlans %}
+    {% for vlan in valid_vlans %}
     {{ vlan["interface_name"] }}:
       id: {{ vlan["vlan_id"] }}
       link: {{ vlan["device_name"] }}
